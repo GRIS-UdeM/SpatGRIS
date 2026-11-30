@@ -629,7 +629,7 @@ bool AudioManager::preparePlayer(juce::File const & folder,
         if (channelCount > 1) {
             // Interleaved file : a single reader/transport for all its channels, so the file is read and decoded
             // only once. The audio callback dispatches its channels to their sources.
-            auto spkSetupOrdered{ playerSpeakerSetup->ordering };
+            auto spkSetupOrdered = playerSpeakerSetup->ordering;
             spkSetupOrdered.sort(); // same speaker order used when recording
             if (mode == PlayerMode::audio) {
                 jassert(channelCount == playerSpeakerSetup->speakers.size());
