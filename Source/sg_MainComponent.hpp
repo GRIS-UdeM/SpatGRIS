@@ -416,6 +416,7 @@ private:
     // SpeakerView
     int getSpeakerViewPIDOnMacOS() const;
     bool isSpeakerViewProcessRunning() const;
+    void clearSourceViewportData(source_index_t sourceIndex);
     //==============================================================================
     // Open - save.
     [[nodiscard]] static tl::optional<SpeakerSetup> extractSpeakerSetup(juce::File const & file);

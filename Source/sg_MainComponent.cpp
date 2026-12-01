@@ -1284,33 +1284,44 @@ void MainContentComponent::handleResetSourcesPositions()
 
     juce::ScopedWriteLock const lock{ mLock };
 
-    auto & viewPortData{ mSpeakerViewComponent->getData() };
     auto & spatAlgorithm{ *mAudioProcessor->getSpatAlgorithm() };
     for (auto const source : mData.project.sources) {
         // reset positions
         source.value->position = tl::nullopt;
 
-        {
-            // reset 3d view
-            auto & exchanger{ viewPortData.hotSourcesDataUpdaters[source.key] };
-            auto * sourceTicket{ exchanger.acquire() };
-            sourceTicket->get() = tl::nullopt;
-            exchanger.setMostRecent(sourceTicket);
-        }
-
-        if (mFlatViewWindow) {
-            // reset 2d view
-            auto & exchanger{ mFlatViewWindow->getSourceDataQueues()[source.key] };
-            auto * sourceTicket{ exchanger.acquire() };
-            sourceTicket->get() = tl::nullopt;
-            exchanger.setMostRecent(sourceTicket);
-        }
+        // reset 3d and 2d views
+        clearSourceViewportData(source.key);
 
         // spatData
         spatAlgorithm.updateSpatData(source.key, *source.value);
     }
 
     refreshAudioProcessor();
+}
+
+//==============================================================================
+void MainContentComponent::clearSourceViewportData(source_index_t const sourceIndex)
+{
+    JUCE_ASSERT_MESSAGE_THREAD;
+
+    // updatePeaks() skips sources without a position, so the views would keep showing the last pushed data: push an
+    // empty one to make the source disappear.
+    auto & viewPortData{ mSpeakerViewComponent->getData() };
+    if (viewPortData.hotSourcesDataUpdaters.contains(sourceIndex)) {
+        // reset 3d view
+        auto & exchanger{ viewPortData.hotSourcesDataUpdaters[sourceIndex] };
+        auto * sourceTicket{ exchanger.acquire() };
+        sourceTicket->get() = tl::nullopt;
+        exchanger.setMostRecent(sourceTicket);
+    }
+
+    if (mFlatViewWindow) {
+        // reset 2d view
+        auto & exchanger{ mFlatViewWindow->getSourceDataQueues()[sourceIndex] };
+        auto * sourceTicket{ exchanger.acquire() };
+        sourceTicket->get() = tl::nullopt;
+        exchanger.setMostRecent(sourceTicket);
+    }
 }
 
 //==============================================================================
@@ -2301,6 +2312,15 @@ void MainContentComponent::resetSourcePosition(source_index_t const sourceIndex)
 
     mData.project.sources[sourceIndex].position = tl::nullopt;
     updateSourceSpatData(sourceIndex);
+
+    // Called from the OSC thread: the views are fed and owned by the message thread.
+    juce::MessageManager::callAsync([this, sourceIndex] {
+        juce::ScopedWriteLock const asyncLock{ mLock };
+        // Don't hide a source that received a new position in the meantime.
+        if (mData.project.sources.contains(sourceIndex) && !mData.project.sources[sourceIndex].position) {
+            clearSourceViewportData(sourceIndex);
+        }
+    });
 }
 
 //==============================================================================
